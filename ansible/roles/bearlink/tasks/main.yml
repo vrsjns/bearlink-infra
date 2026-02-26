@@ -9,6 +9,7 @@
     force: true  # always pull latest
 
 # ── Namespace ──────────────────────────────────────────────────────────────────
+# Applied first so the namespace exists before secrets are created.
 
 - name: Apply namespace
   ansible.builtin.command:
@@ -41,8 +42,8 @@
     KUBECONFIG: /etc/rancher/k3s/k3s.yaml
 
 # ── BearLink secrets (from vault) ─────────────────────────────────────────────
-# We create the Secret directly from vault variables rather than applying
-# k8s/secrets.yaml (which contains placeholder values).
+# Created directly from vault variables — k8s/secrets.yaml is excluded from
+# the Kustomize resources list and is only a reference template.
 
 - name: Create bearlink-secrets Secret
   ansible.builtin.shell:
@@ -64,82 +65,13 @@
     KUBECONFIG: /etc/rancher/k3s/k3s.yaml
   no_log: true  # don't log secrets
 
-# ── Infrastructure: PostgreSQL + RabbitMQ ─────────────────────────────────────
+# ── Apply all manifests via Kustomize ─────────────────────────────────────────
+# kustomization.yaml rewrites image names to ghcr.io/{{ ghcr_username }}/*
+# and covers all resources except namespace.yaml and secrets.yaml.
 
-- name: Apply PostgreSQL
+- name: Apply all manifests (kubectl apply -k)
   ansible.builtin.command:
-    cmd: kubectl apply -f {{ bearlink_deploy_path }}/k8s/postgres/
-  environment:
-    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
-
-- name: Apply RabbitMQ
-  ansible.builtin.command:
-    cmd: kubectl apply -f {{ bearlink_deploy_path }}/k8s/rabbitmq/
-  environment:
-    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
-
-- name: Wait for PostgreSQL to be ready
-  ansible.builtin.command:
-    cmd: >
-      kubectl wait --for=condition=ready pod
-      -l app=postgres
-      -n {{ bearlink_namespace }}
-      --timeout=120s
-  environment:
-    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
-  retries: 3
-  delay: 10
-  register: pg_wait
-  until: pg_wait.rc == 0
-
-- name: Wait for RabbitMQ to be ready
-  ansible.builtin.command:
-    cmd: >
-      kubectl wait --for=condition=ready pod
-      -l app=rabbitmq
-      -n {{ bearlink_namespace }}
-      --timeout=120s
-  environment:
-    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
-  retries: 3
-  delay: 10
-  register: rmq_wait
-  until: rmq_wait.rc == 0
-
-# ── Application services ───────────────────────────────────────────────────────
-
-- name: Apply SMTP
-  ansible.builtin.command:
-    cmd: kubectl apply -f {{ bearlink_deploy_path }}/k8s/smtp/
-  environment:
-    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
-
-- name: Apply application services
-  ansible.builtin.command:
-    cmd: kubectl apply -f {{ bearlink_deploy_path }}/k8s/{{ item }}/
-  loop:
-    - auth-service
-    - url-service
-    - analytics-service
-    - notification-service
-    - preview-service
-    - web-ui
-  environment:
-    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
-
-# ── Observability ──────────────────────────────────────────────────────────────
-
-- name: Apply observability stack
-  ansible.builtin.command:
-    cmd: kubectl apply -f {{ bearlink_deploy_path }}/k8s/observability/
-  environment:
-    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
-
-# ── Ingress ───────────────────────────────────────────────────────────────────
-
-- name: Apply ingress
-  ansible.builtin.command:
-    cmd: kubectl apply -f {{ bearlink_deploy_path }}/k8s/ingress.yaml
+    cmd: kubectl apply -k {{ bearlink_deploy_path }}/k8s/
   environment:
     KUBECONFIG: /etc/rancher/k3s/k3s.yaml
 
