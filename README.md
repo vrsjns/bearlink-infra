@@ -1,6 +1,6 @@
 # bearlink-infra
 
-Infrastructure-as-code for the [BearLink](https://github.com/<owner>/bearlink) URL shortener.
+Infrastructure-as-code for the [BearLink](https://github.com/vrsjns/bearlink) URL shortener.
 Provisions a single-node [k3s](https://k3s.io) cluster on Hetzner Cloud and deploys the full
 BearLink stack via Kubernetes manifests.
 
@@ -132,7 +132,7 @@ kubectl get pods -n bearlink
 
 | Vault variable | Used for |
 |---|---|
-| `vault_ghcr_token` | Pulling images from `ghcr.io/<owner>/` |
+| `vault_ghcr_token` | Pulling images from `ghcr.io/vrsjns/` |
 | `vault_postgres_password` | PostgreSQL superuser |
 | `vault_jwt_secret` | Shared JWT signing secret across services |
 | `vault_rabbitmq_user/pass` | RabbitMQ credentials |

@@ -2,12 +2,12 @@
 # ── BearLink application settings ─────────────────────────────────────────────
 
 # GitHub repository URL for the BearLink app (contains k8s/ manifests)
-bearlink_repo_url: "https://github.com/<owner>/bearlink.git"
+bearlink_repo_url: "https://github.com/vrsjns/bearlink.git"
 bearlink_repo_branch: "master"
 bearlink_deploy_path: "/opt/bearlink"
 
 # Your GitHub username (used for GHCR image pull secret)
-ghcr_username: "<owner>"
+ghcr_username: "vrsjns"
 
 # Kubernetes namespace
 bearlink_namespace: "bearlink"
