@@ -1,0 +1,6 @@
+---
+bearlink_repo_url: "https://github.com/<owner>/bearlink.git"
+bearlink_repo_branch: "master"
+bearlink_deploy_path: "/opt/bearlink"
+bearlink_namespace: "bearlink"
+ghcr_username: "<owner>"

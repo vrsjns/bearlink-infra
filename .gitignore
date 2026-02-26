@@ -1,0 +1,16 @@
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.backup
+.terraform.lock.hcl
+crash.log
+crash.*.log
+# Actual tfvars contain secrets — only the .example is committed
+terraform.tfvars
+
+# Ansible
+*.retry
+# Generated from `make inventory` — not committed
+ansible/inventory/hosts.yml
+# Vault file with real secrets — only the .example is committed
+ansible/group_vars/vault.yml

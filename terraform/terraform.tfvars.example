@@ -1,0 +1,11 @@
+# Copy this file to terraform.tfvars and fill in real values.
+# terraform.tfvars is gitignored — never commit it.
+
+hcloud_token        = "your-hetzner-api-token-here"
+ssh_public_key_path = "~/.ssh/id_ed25519.pub"
+
+# Optional overrides (defaults are fine for a single-node demo):
+# server_type         = "cx22"
+# server_image        = "ubuntu-24.04"
+# location            = "nbg1"
+# k3s_api_allowed_ips = ["YOUR.PUBLIC.IP/32"]  # restrict for security

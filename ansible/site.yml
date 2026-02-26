@@ -1,0 +1,9 @@
+---
+- name: Provision BearLink k3s cluster
+  hosts: bearlink
+  become: true
+  roles:
+    - role: k3s
+      tags: [k3s]
+    - role: bearlink
+      tags: [bearlink]

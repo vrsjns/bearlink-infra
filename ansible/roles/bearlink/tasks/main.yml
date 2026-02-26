@@ -1,0 +1,158 @@
+---
+# ── Clone app repo ─────────────────────────────────────────────────────────────
+
+- name: Clone BearLink repository
+  ansible.builtin.git:
+    repo: "{{ bearlink_repo_url }}"
+    dest: "{{ bearlink_deploy_path }}"
+    version: "{{ bearlink_repo_branch }}"
+    force: true  # always pull latest
+
+# ── Namespace ──────────────────────────────────────────────────────────────────
+
+- name: Apply namespace
+  ansible.builtin.command:
+    cmd: kubectl apply -f {{ bearlink_deploy_path }}/k8s/namespace.yaml
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+# ── GHCR image pull secret ────────────────────────────────────────────────────
+
+- name: Create GHCR image pull secret
+  ansible.builtin.shell:
+    cmd: |
+      kubectl create secret docker-registry ghcr-credentials \
+        --docker-server=ghcr.io \
+        --docker-username={{ ghcr_username }} \
+        --docker-password={{ vault_ghcr_token }} \
+        --namespace={{ bearlink_namespace }} \
+        --dry-run=client -o yaml | kubectl apply -f -
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  no_log: true  # don't log the token
+
+- name: Patch default ServiceAccount to use GHCR pull secret
+  ansible.builtin.command:
+    cmd: >
+      kubectl patch serviceaccount default
+      --namespace {{ bearlink_namespace }}
+      -p '{"imagePullSecrets": [{"name": "ghcr-credentials"}]}'
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+# ── BearLink secrets (from vault) ─────────────────────────────────────────────
+# We create the Secret directly from vault variables rather than applying
+# k8s/secrets.yaml (which contains placeholder values).
+
+- name: Create bearlink-secrets Secret
+  ansible.builtin.shell:
+    cmd: |
+      kubectl create secret generic bearlink-secrets \
+        --namespace={{ bearlink_namespace }} \
+        --from-literal=POSTGRES_PASSWORD={{ vault_postgres_password }} \
+        --from-literal=JWT_SECRET={{ vault_jwt_secret }} \
+        --from-literal=RABBITMQ_DEFAULT_USER={{ vault_rabbitmq_user }} \
+        --from-literal=RABBITMQ_DEFAULT_PASS={{ vault_rabbitmq_pass }} \
+        --from-literal=RABBITMQ_URL=amqp://{{ vault_rabbitmq_user }}:{{ vault_rabbitmq_pass }}@rabbitmq:5672 \
+        --from-literal=SMTP_HOST={{ vault_smtp_host }} \
+        --from-literal=SMTP_PORT={{ vault_smtp_port }} \
+        --from-literal=EMAIL_USER={{ vault_email_user }} \
+        --from-literal=EMAIL_PASS={{ vault_email_pass }} \
+        --from-literal=GF_SECURITY_ADMIN_PASSWORD={{ vault_grafana_password }} \
+        --dry-run=client -o yaml | kubectl apply -f -
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  no_log: true  # don't log secrets
+
+# ── Infrastructure: PostgreSQL + RabbitMQ ─────────────────────────────────────
+
+- name: Apply PostgreSQL
+  ansible.builtin.command:
+    cmd: kubectl apply -f {{ bearlink_deploy_path }}/k8s/postgres/
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+- name: Apply RabbitMQ
+  ansible.builtin.command:
+    cmd: kubectl apply -f {{ bearlink_deploy_path }}/k8s/rabbitmq/
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+- name: Wait for PostgreSQL to be ready
+  ansible.builtin.command:
+    cmd: >
+      kubectl wait --for=condition=ready pod
+      -l app=postgres
+      -n {{ bearlink_namespace }}
+      --timeout=120s
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  retries: 3
+  delay: 10
+  register: pg_wait
+  until: pg_wait.rc == 0
+
+- name: Wait for RabbitMQ to be ready
+  ansible.builtin.command:
+    cmd: >
+      kubectl wait --for=condition=ready pod
+      -l app=rabbitmq
+      -n {{ bearlink_namespace }}
+      --timeout=120s
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  retries: 3
+  delay: 10
+  register: rmq_wait
+  until: rmq_wait.rc == 0
+
+# ── Application services ───────────────────────────────────────────────────────
+
+- name: Apply SMTP
+  ansible.builtin.command:
+    cmd: kubectl apply -f {{ bearlink_deploy_path }}/k8s/smtp/
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+- name: Apply application services
+  ansible.builtin.command:
+    cmd: kubectl apply -f {{ bearlink_deploy_path }}/k8s/{{ item }}/
+  loop:
+    - auth-service
+    - url-service
+    - analytics-service
+    - notification-service
+    - preview-service
+    - web-ui
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+# ── Observability ──────────────────────────────────────────────────────────────
+
+- name: Apply observability stack
+  ansible.builtin.command:
+    cmd: kubectl apply -f {{ bearlink_deploy_path }}/k8s/observability/
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+# ── Ingress ───────────────────────────────────────────────────────────────────
+
+- name: Apply ingress
+  ansible.builtin.command:
+    cmd: kubectl apply -f {{ bearlink_deploy_path }}/k8s/ingress.yaml
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+# ── Verify ────────────────────────────────────────────────────────────────────
+
+- name: Show pod status
+  ansible.builtin.command:
+    cmd: kubectl get pods -n {{ bearlink_namespace }}
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: pods
+  changed_when: false
+
+- name: Print pod status
+  ansible.builtin.debug:
+    msg: "{{ pods.stdout_lines }}"

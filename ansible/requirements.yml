@@ -1,0 +1,7 @@
+---
+collections: []
+# No extra collections needed — we drive kubectl directly on the remote host.
+# Add `kubernetes.core` here if you want to manage manifests via Ansible modules
+# instead of shell commands:
+#   - name: kubernetes.core
+#     version: ">=2.4"
